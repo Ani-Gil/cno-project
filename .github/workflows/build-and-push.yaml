@@ -42,7 +42,7 @@ jobs:
       - name: Build and push Backend image
         uses: docker/build-push-action@v6
         with:
-          context: ./backend
+          context: ./BE
           push: true
           tags: |
             ${{ steps.vars.outputs.backend_image }}:latest
@@ -51,7 +51,7 @@ jobs:
       - name: Build and push Frontend image
         uses: docker/build-push-action@v6
         with:
-          context: ./frontend
+          context: ./FE
           push: true
           tags: |
             ${{ steps.vars.outputs.frontend_image }}:latest

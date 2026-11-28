@@ -1,0 +1,59 @@
+name: Build and Push Docker Images to GHCR
+
+on:
+  push:
+    branches:
+      - main
+
+env:
+  REGISTRY: ghcr.io
+  # GitHub 저장소 소유자/저장소명 (자동으로 소문자 변환 처리)
+  IMAGE_PREFIX: ${{ github.repository }}
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    # GHCR에 패키지를 푸시하기 위해 반드시 필요한 권한 설정
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to the Container registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # GitHub 저장소 이름에 대문자가 섞여 있을 경우를 대비해 소문자로 변환
+      - name: Set lowercase image names
+        id: vars
+        run: |
+          REPO_LOWER=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
+          echo "backend_image=ghcr.io/${REPO_LOWER}-backend" >> $GITHUB_OUTPUT
+          echo "frontend_image=ghcr.io/${REPO_LOWER}-frontend" >> $GITHUB_OUTPUT
+          echo "short_sha=${GITHUB_SHA::7}" >> $GITHUB_OUTPUT
+
+      # 1. 백엔드 이미지 빌드 및 푸시
+      - name: Build and push Backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./BE
+          push: true
+          tags: |
+            ${{ steps.vars.outputs.backend_image }}:latest
+            ${{ steps.vars.outputs.backend_image }}:${{ steps.vars.outputs.short_sha }}
+
+      # 2. 프론트엔드 이미지 빌드 및 푸시
+      - name: Build and push Frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./FE
+          push: true
+          tags: |
+            ${{ steps.vars.outputs.frontend_image }}:latest
+            ${{ steps.vars.outputs.frontend_image }}:${{ steps.vars.outputs.short_sha }}

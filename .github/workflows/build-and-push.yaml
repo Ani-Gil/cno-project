@@ -1,21 +1,23 @@
-name: Build and Push Docker Images to GHCR
+name: Build, Push to GHCR and Update K8s Manifests
 
 on:
   push:
     branches:
       - main
+    # k8s 폴더나 문서만 수정되었을 때는 빌드 무한 루프 방지
+    paths-ignore:
+      - 'k8s/**'
+      - 'README.md'
 
 env:
   REGISTRY: ghcr.io
-  # GitHub 저장소 소유자/저장소명 (자동으로 소문자 변환 처리)
-  IMAGE_PREFIX: ${{ github.repository }}
 
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
-    # GHCR에 패키지를 푸시하기 위해 반드시 필요한 권한 설정
+    # GHCR 패키지 푸시 및 저장소 코드(YAML) 수정 커밋을 위한 권한
     permissions:
-      contents: read
+      contents: write
       packages: write
 
     steps:
@@ -29,8 +31,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # GitHub 저장소 이름에 대문자가 섞여 있을 경우를 대비해 소문자로 변환
-      - name: Set lowercase image names
+      - name: Set lowercase image names and tag
         id: vars
         run: |
           REPO_LOWER=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
@@ -38,22 +39,32 @@ jobs:
           echo "frontend_image=ghcr.io/${REPO_LOWER}-frontend" >> $GITHUB_OUTPUT
           echo "short_sha=${GITHUB_SHA::7}" >> $GITHUB_OUTPUT
 
-      # 1. 백엔드 이미지 빌드 및 푸시
       - name: Build and push Backend image
         uses: docker/build-push-action@v6
         with:
-          context: ./BE
+          context: ./backend
           push: true
           tags: |
             ${{ steps.vars.outputs.backend_image }}:latest
             ${{ steps.vars.outputs.backend_image }}:${{ steps.vars.outputs.short_sha }}
 
-      # 2. 프론트엔드 이미지 빌드 및 푸시
       - name: Build and push Frontend image
         uses: docker/build-push-action@v6
         with:
-          context: ./FE
+          context: ./frontend
           push: true
           tags: |
             ${{ steps.vars.outputs.frontend_image }}:latest
             ${{ steps.vars.outputs.frontend_image }}:${{ steps.vars.outputs.short_sha }}
+
+      # k8s YAML 파일의 이미지 태그를 새 커밋 해시로 자동 변경 후 Push
+      - name: Update Kubernetes manifests with new image tags
+        run: |
+          sed -i "s|image: ${{ steps.vars.outputs.backend_image }}:.*|image: ${{ steps.vars.outputs.backend_image }}:${{ steps.vars.outputs.short_sha }}|g" k8s/backend.yaml
+          sed -i "s|image: ${{ steps.vars.outputs.frontend_image }}:.*|image: ${{ steps.vars.outputs.frontend_image }}:${{ steps.vars.outputs.short_sha }}|g" k8s/frontend.yaml
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add k8s/backend.yaml k8s/frontend.yaml
+          git diff --staged --quiet || git commit -m "chore: update image tags to ${{ steps.vars.outputs.short_sha }}"
+          git push

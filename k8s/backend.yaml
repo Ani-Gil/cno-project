@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
         - name: backend
-          image: ghcr.io/ani-gil/cno-project-backend:latest
+          image: ghcr.io/ani-gil/cno-project-backend:9e39955
           ports:
             - containerPort: 8000
           envFrom:

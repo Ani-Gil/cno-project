@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: ghcr.io/ani-gil/cno-project-frontend:latest
+          image: ghcr.io/ani-gil/cno-project-frontend:9e39955
           ports:
             - containerPort: 80
 ---

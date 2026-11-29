@@ -54,23 +54,23 @@ jobs:
             ${{ steps.vars.outputs.frontend_image }}:latest
             ${{ steps.vars.outputs.frontend_image }}:${{ steps.vars.outputs.short_sha }}
 
-      # GitOps 전용 저장소 체크아웃
+      # GitOps 전용 저장소(gitops-k8s) 체크아웃
       - name: Checkout GitOps repository
         uses: actions/checkout@v4
         with:
           repository: Ani-Gil/gitops-k8s
           token: ${{ secrets.GITOPS_TOKEN }}
-          path: cno-project
+          path: gitops
 
-      # GitOps 저장소의 매니페스트 이미지 태그 업데이트 후 Push
+      # gitops-k8s/cno-project/ 하단의 YAML 이미지 태그 업데이트 후 Push
       - name: Update Kubernetes manifests in GitOps repo
         run: |
-          cd cno-project
-          sed -i "s|image: ${{ steps.vars.outputs.backend_image }}:.*|image: ${{ steps.vars.outputs.backend_image }}:${{ steps.vars.outputs.short_sha }}|g" backend.yaml
-          sed -i "s|image: ${{ steps.vars.outputs.frontend_image }}:.*|image: ${{ steps.vars.outputs.frontend_image }}:${{ steps.vars.outputs.short_sha }}|g" frontend.yaml
+          cd gitops
+          sed -i "s|image: ${{ steps.vars.outputs.backend_image }}:.*|image: ${{ steps.vars.outputs.backend_image }}:${{ steps.vars.outputs.short_sha }}|g" cno-project/backend.yaml
+          sed -i "s|image: ${{ steps.vars.outputs.frontend_image }}:.*|image: ${{ steps.vars.outputs.frontend_image }}:${{ steps.vars.outputs.short_sha }}|g" cno-project/frontend.yaml
 
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add backend.yaml frontend.yaml
-          git diff --staged --quiet || git commit -m "chore: update image tags to ${{ steps.vars.outputs.short_sha }}"
+          git add cno-project/backend.yaml cno-project/frontend.yaml
+          git diff --staged --quiet || git commit -m "chore(cno-project): update image tags to ${{ steps.vars.outputs.short_sha }}"
           git push

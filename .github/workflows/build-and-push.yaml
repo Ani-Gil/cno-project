@@ -1,12 +1,10 @@
-name: Build, Push to GHCR and Update K8s Manifests
+name: Build, Push to GHCR and Update GitOps Repo
 
 on:
   push:
     branches:
       - main
-    # k8s 폴더나 문서만 수정되었을 때는 빌드 무한 루프 방지
     paths-ignore:
-      - 'k8s/**'
       - 'README.md'
 
 env:
@@ -15,13 +13,12 @@ env:
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
-    # GHCR 패키지 푸시 및 저장소 코드(YAML) 수정 커밋을 위한 권한
     permissions:
-      contents: write
+      contents: read
       packages: write
 
     steps:
-      - name: Checkout repository
+      - name: Checkout app repository
         uses: actions/checkout@v4
 
       - name: Log in to the Container registry (GHCR)
@@ -57,14 +54,23 @@ jobs:
             ${{ steps.vars.outputs.frontend_image }}:latest
             ${{ steps.vars.outputs.frontend_image }}:${{ steps.vars.outputs.short_sha }}
 
-      # k8s YAML 파일의 이미지 태그를 새 커밋 해시로 자동 변경 후 Push
-      - name: Update Kubernetes manifests with new image tags
+      # GitOps 전용 저장소 체크아웃
+      - name: Checkout GitOps repository
+        uses: actions/checkout@v4
+        with:
+          repository: Ani-Gil/gitops-k8s
+          token: ${{ secrets.GITOPS_TOKEN }}
+          path: cno-project
+
+      # GitOps 저장소의 매니페스트 이미지 태그 업데이트 후 Push
+      - name: Update Kubernetes manifests in GitOps repo
         run: |
-          sed -i "s|image: ${{ steps.vars.outputs.backend_image }}:.*|image: ${{ steps.vars.outputs.backend_image }}:${{ steps.vars.outputs.short_sha }}|g" k8s/backend.yaml
-          sed -i "s|image: ${{ steps.vars.outputs.frontend_image }}:.*|image: ${{ steps.vars.outputs.frontend_image }}:${{ steps.vars.outputs.short_sha }}|g" k8s/frontend.yaml
+          cd cno-project
+          sed -i "s|image: ${{ steps.vars.outputs.backend_image }}:.*|image: ${{ steps.vars.outputs.backend_image }}:${{ steps.vars.outputs.short_sha }}|g" backend.yaml
+          sed -i "s|image: ${{ steps.vars.outputs.frontend_image }}:.*|image: ${{ steps.vars.outputs.frontend_image }}:${{ steps.vars.outputs.short_sha }}|g" frontend.yaml
 
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add k8s/backend.yaml k8s/frontend.yaml
+          git add backend.yaml frontend.yaml
           git diff --staged --quiet || git commit -m "chore: update image tags to ${{ steps.vars.outputs.short_sha }}"
           git push
